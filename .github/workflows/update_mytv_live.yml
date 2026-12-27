@@ -1,0 +1,39 @@
+name: Auto-Update mytv-android Live Sources
+
+on:
+  schedule:
+    # Run daily at 04:15 Beijing Time (20:15 UTC)
+    - cron: "15 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-mytv-live:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build verified 1080p+ 中央/地方/港澳台 M3U
+        run: python update_mytv_live.py
+
+      - name: Commit mytv_live.m3u if updated
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f mytv_live.m3u ]; then
+            git add mytv_live.m3u
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: auto-update verified 1080p+ mytv_live.m3u"
+              git push
+            else
+              echo "No changes to commit."
+            fi
+          fi
