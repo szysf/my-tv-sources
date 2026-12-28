@@ -12,25 +12,25 @@ VOD_CANDIDATES = [
         "key": "zuida",
         "name": "💎最大高清(免登录)",
         "api": "https://api.zuidapi.com/api.php/provide/vod/",
-        "categories": ["国产剧","战争片","港剧","台剧","4K电影","邵氏电影","年代穿越","剧情片","动作片","喜剧片","纪录片","大陆综艺","港台综艺","欧美剧","韩剧","日剧","泰剧","海外剧","日韩综艺","欧美综艺","国产动漫","港台动漫","日韩动漫","欧美动漫","动画片","科幻片","爱情片","恐怖片"],
+        "categories": ["国产剧","战争片","古装仙侠","港剧","台剧","4K电影","邵氏电影","年代穿越","剧情片","动作片","喜剧片","纪录片","大陆综艺","港台综艺","欧美剧","韩剧","日剧","泰剧","海外剧","日韩综艺","欧美综艺","国产动漫","港台动漫","日韩动漫","欧美动漫","动画片","科幻片","爱情片","恐怖片"],
     },
     {
         "key": "jinying",
         "name": "⚡金鹰高清(免登录)",
         "api": "https://jyzyapi.com/provide/vod/",
-        "categories": ["内地剧","战争片","香港剧","台湾剧","重生民国","剧情片","动作片","喜剧片","记录片","大陆综艺","港台综艺","欧美剧","韩剧","日剧","马泰剧","日韩综艺","欧美综艺","动画片","中国动漫","日本动漫","欧美动漫","科幻片","爱情片","恐怖片"],
+        "categories": ["内地剧","战争片","古装仙侠","香港剧","台湾剧","重生民国","剧情片","动作片","喜剧片","记录片","大陆综艺","港台综艺","欧美剧","韩剧","日剧","马泰剧","日韩综艺","欧美综艺","动画片","中国动漫","日本动漫","欧美动漫","科幻片","爱情片","恐怖片"],
     },
     {
         "key": "hongniu",
         "name": "📺红牛高清(免登录)",
         "api": "https://www.hongniuzy2.com/api.php/provide/vod/",
-        "categories": ["国产剧","战争片","港澳剧","台湾剧","重生民国","剧情片","动作片","喜剧片","纪录片","大陆综艺","港台综艺","欧美剧","韩剧","日剧","泰剧","日韩综艺","欧美综艺","动漫电影","中国动漫","日本动漫","欧美动漫","科幻片","爱情片","恐怖片"],
+        "categories": ["国产剧","战争片","古装仙侠","港澳剧","台湾剧","重生民国","剧情片","动作片","喜剧片","纪录片","大陆综艺","港台综艺","欧美剧","韩剧","日剧","泰剧","日韩综艺","欧美综艺","动漫电影","中国动漫","日本动漫","欧美动漫","科幻片","爱情片","恐怖片"],
     },
     {
         "key": "modu",
         "name": "🎬魔都高清(免登录)",
         "api": "https://www.mdzyapi.com/api.php/provide/vod/",
-        "categories": ["国产剧","战争片","香港剧","台湾剧","历史片","悬疑片","犯罪片","家庭片","剧情片","古装片","动作片","喜剧片","记录片","大陆综艺","港台综艺","欧美剧","韩国剧","日本剧","泰国剧","海外剧","日韩综艺","欧美综艺","国产动漫","日韩动漫","欧美动漫","港台动漫","动漫电影","科幻片","爱情片","惊悚片","恐怖片","灾难片"],
+        "categories": ["国产剧","战争片","古装片","香港剧","台湾剧","历史片","悬疑片","犯罪片","家庭片","剧情片","动作片","喜剧片","记录片","大陆综艺","港台综艺","欧美剧","韩国剧","日本剧","泰国剧","海外剧","日韩综艺","欧美综艺","国产动漫","日韩动漫","欧美动漫","港台动漫","动漫电影","科幻片","爱情片","惊悚片","恐怖片","灾难片"],
     },
     {
         "key": "huya",
@@ -85,11 +85,27 @@ def check_url_ok(url: str, timeout: int = 4) -> float | None:
 
 
 def test_vod_candidates():
-    working = []
+    """Verify curated domestic-tested sites in fixed priority order.
+    Never silently re-sort by overseas GitHub Actions latency, and never drop
+    a curated site unless its API endpoint itself is unreachable/broken.
+    """
+    primary_keys = ("zuida", "jinying", "hongniu", "modu")
+    working_primary = []
+    backups = []
     for c in VOD_CANDIDATES:
+        is_primary = c["key"] in primary_keys
         try:
-            data = json.loads(fetch_text(c["api"] + "?ac=videolist&pg=1", timeout=6))
+            data = json.loads(fetch_text(c["api"] + "?ac=videolist&pg=1", timeout=8))
             items = data.get("list") or []
+            if is_primary:
+                if len(items) > 0:
+                    working_primary.append(c)
+                    print(f"[VOD PRIMARY OK] {c['name']}: API alive ({len(items)} items)")
+                else:
+                    print(f"[VOD PRIMARY EMPTY] {c['name']}: keeping caution")
+                continue
+
+            # For backup sites (only used if a primary API dies), test real m3u8 reachability
             ok_count = 0
             tested = 0
             best_ms = 99999.0
@@ -107,15 +123,24 @@ def test_vod_candidates():
                 except Exception:
                     pass
             if tested > 0 and ok_count >= 1:
-                working.append((ok_count, -best_ms, c))
-                print(f"[VOD OK] {c['name']}: {ok_count}/{tested}, best={best_ms:.0f}ms")
+                backups.append((ok_count, -best_ms, c))
+                print(f"[VOD BACKUP OK] {c['name']}: {ok_count}/{tested}, best={best_ms:.0f}ms")
             else:
-                print(f"[VOD DROP] {c['name']}: {ok_count}/{tested}")
+                print(f"[VOD BACKUP DROP] {c['name']}: {ok_count}/{tested}")
         except Exception as exc:
             print(f"[VOD ERR] {c['name']}: {exc}")
-    # Sort by highest play rate, then lowest latency; keep top 4
-    working.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    return [x[2] for x in working[:4]]
+
+    # Preserve exact curated priority order for primary sites
+    order_map = {k: i for i, k in enumerate(primary_keys)}
+    working_primary.sort(key=lambda c: order_map[c["key"]])
+    result = list(working_primary)
+    if len(result) < 4:
+        backups.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        for _, _, b in backups:
+            if len(result) >= 4:
+                break
+            result.append(b)
+    return result
 
 
 def build_clean_m3u() -> list[str]:
